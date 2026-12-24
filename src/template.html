@@ -326,7 +326,7 @@ function loadDB(){
   DB.sems = [...sems].sort();
 }
 function normCourse(k){
-  k=String(k||'').trim().replace(/^\d+_/,'').replace(/_\(.*수정\)$/,'')
+  k=String(k||'').trim().replace(/^\d+_/,'').replace(/_\(.*수정\)$/,'').replace(/\(II\)$/,'(2)').replace(/\(I\)$/,'(1)')
    .replace('윤리적인 실천','윤리적 실천').replace('MY GPTer','My GPTer').replace('AI 기반 문서','AI기반 문서').replace('ESG!','ESG !');
   return k.replace(/\s+/g,' ').trim();
 }

@@ -1,11 +1,12 @@
 import openpyxl, json, re, sys
 import argparse
-ap=argparse.ArgumentParser();ap.add_argument('grades');ap.add_argument('enroll');ap.add_argument('out');args=ap.parse_args()
+ap=argparse.ArgumentParser();ap.add_argument('grades');ap.add_argument('enroll');ap.add_argument('out');ap.add_argument('--final2602',help='26-2학기 최종 출석부(전체수강생 시트)');args=ap.parse_args()
 A=openpyxl.load_workbook(args.grades,data_only=True)
 B=openpyxl.load_workbook(args.enroll,data_only=True)
 def clean(k):
     k=str(k or '').strip()
     k=re.sub(r'^\d+_','',k); k=re.sub(r'_\(.*수정\)$','',k)
+    k=re.sub(r'\(II\)$','(2)',k); k=re.sub(r'\(I\)$','(1)',k)
     k=k.replace('윤리적인 실천','윤리적 실천').replace('MY GPTer','My GPTer').replace('AI 기반 문서','AI기반 문서').replace('ESG!','ESG !')
     return re.sub(r'\s+',' ',k).strip()
 def num(v):
@@ -25,7 +26,13 @@ for r in list(A['2025-2학기'].iter_rows(values_only=True))[1:]:
 for r in list(A['2026-1학기'].iter_rows(values_only=True))[1:]:
     if not r[1] or not r[2] or not r[26]: continue
     add(dict(s='2026-1',u=r[1],n=r[2],id=str(r[3]),a=num(r[21]),h=num(r[22]),e=num(r[23]),t=num(r[24]),c=r[25],k=clean(r[26]),g='교과'))
-for sh,g in [('전체수강신청','교과'),('전체수강신청(비교과)','비교과')]:
+if args.final2602:   # 26-2 최종 출석부: 교과 수강생의 출석·과제·시험·수료여부 (총점 = 출석 + 과제 또는 시험)
+    F=openpyxl.load_workbook(args.final2602,data_only=True)
+    for r in list(F['전체수강생'].iter_rows(values_only=True))[1:]:
+        if not r[1] or not r[2] or not r[26]: continue
+        a,h,e=num(r[21]),num(r[22]),num(r[23])
+        add(dict(s='2026-2',u=r[1],n=r[2],id=str(r[3]),a=a,h=h,e=e,t=round((a or 0)+(h or 0)+(e or 0),1),c=r[25],k=clean(r[26]),g='교과'))
+for sh,g in ([('전체수강신청(비교과)','비교과')] if args.final2602 else [('전체수강신청','교과'),('전체수강신청(비교과)','비교과')]):
     for r in list(B[sh].iter_rows(values_only=True))[1:]:
         if not r[1] or not r[3]: continue
         add(dict(s='2026-2',u=r[1],n=r[3],id=str(r[2]),a=None,h=None,e=None,t=None,c='수강중',k=clean(r[7]),g=g))
