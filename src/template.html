@@ -128,6 +128,13 @@ tfoot td{font-weight:700;background:var(--panel2);position:sticky;bottom:0}
 .md .lk{width:34px;height:2px;background:var(--mc);position:relative}
 .md .lk:after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;border:2px solid var(--mc);background:var(--panel);border-radius:50%;transform:translate(-50%,-50%)}
 .md .ft{display:flex;justify-content:space-between;align-items:center;padding:0 14px 12px;font-size:13px}
+.sec h4{font-size:14px;margin:14px 0 6px;color:var(--brand)}
+.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.cells span{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12.5px;background:var(--panel2)}
+.plan{border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden;break-inside:avoid}
+.plan .ph{background:var(--brandSoft);padding:8px 12px}
+.plan .pg{display:grid;grid-template-columns:90px 1fr;gap:6px 12px;padding:10px 12px;font-size:13px}
+.plan .pl{font-weight:700;color:var(--ink2)}
+@media(max-width:600px){.plan .pg{grid-template-columns:1fr}}
 .md .chips{display:flex;flex-wrap:wrap;gap:6px;padding:14px 14px 10px}
 .md .chip{background:color-mix(in srgb,var(--mc) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--mc) 35%,transparent);color:var(--ink);font-size:12px;padding:4px 9px;border-radius:8px}
 .md .chip i{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:var(--mc);border-radius:5px;padding:0 5px;margin-right:5px}
@@ -838,6 +845,24 @@ function dev2025(D){
       {t:'개발 교과목 운영 실적 (2025학년도)',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">2025학년도에 운영된 기록이 없습니다.</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)},
     ]});
 }
+/* 개발보고서 원문 블록 렌더링 (요약 없이 원문 그대로) */
+function fullHtml(B){
+  let h='',i=0;
+  while(i<B.length){ const b=B[i];
+    if(b.t==='li'){ let s='<ul>'; while(i<B.length&&B[i].t==='li'){ s+=`<li>${esc(B[i].x)}</li>`; i++; } h+=s+'</ul>'; continue; }
+    if(b.t==='p'&&b.x.length<=30){ let j=i; while(j<B.length&&B[j].t==='p'&&B[j].x.length<=30) j++; if(j-i>=4){ h+=`<div class="cells">${B.slice(i,j).map(x=>`<span>${esc(x.x)}</span>`).join('')}</div>`; i=j; continue; } }
+    if(b.t==='h') h+=`<h3>${esc(b.x)}</h3>`;
+    else if(b.t==='h4') h+=`<h4>${esc(b.x)}</h4>`;
+    else if(b.t==='p') h+=`<p>${esc(b.x)}</p>`;
+    else if(b.t==='kv') h+=`<table>${b.rows.map(([k,v])=>`<tr><th style="width:120px">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
+    else if(b.t==='syl') h+=`<div class="tw" style="max-height:none"><table><thead><tr><th class="n">주차</th><th>주제</th><th>학습 내용</th><th>비고</th></tr></thead><tbody>${b.rows.map(r=>`<tr><td class="n">${r.w}주</td><td>${esc(r.topic)}</td><td>${r.items.map(esc).join('<br>')}</td><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table></div>`;
+    else if(b.t==='plan'){ const p=b.p; h+=`<div class="plan"><div class="ph"><b>${esc(p.w)}</b> ${esc(p.topic)}<span class="meta"> · 수업 시간 ${esc(p.time)}</span></div>
+      <div class="pg"><div class="pl">수업 목표</div><div>${p.goals.map(esc).join('<br>')}</div><div class="pl">수업 내용</div><div>${p.content.map(esc).join('<br>')}</div>${p.quiz.length?`<div class="pl">형성 평가</div><div>${p.quiz.map(esc).join('<br>')}</div>`:''}</div></div>`; }
+    i++;
+  }
+  return h;
+}
+function fullMd(B){ return B.map(b=>b.t==='h'?`### ${b.x}`:b.t==='h4'?`#### ${b.x}`:b.t==='li'?`- ${b.x}`:b.t==='p'?b.x:b.t==='kv'?b.rows.map(([k,v])=>`- **${k}**: ${v}`).join('\n'):b.t==='syl'?'| 주차 | 주제 | 학습 내용 | 비고 |\n|---:|---|---|---|\n'+b.rows.map(r=>`| ${r.w}주 | ${r.topic} | ${r.items.join('<br>')} | ${r.note} |`).join('\n'):b.t==='plan'?`#### ${b.p.w} ${b.p.topic} (${b.p.time})\n**수업 목표**\n${b.p.goals.join('\n')}\n\n**수업 내용**\n${b.p.content.join('\n')}\n\n**형성 평가**\n${b.p.quiz.join('\n')}`:'').join('\n\n'); }
 function devCourse(y,c,planned){
   const m=devMeta(c.k), run=devRun(c.k);
   if(planned) return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별 · 예정)`,title:c.k,sub:`${semLabel(y)} 교과목 개발 (예정)`,
@@ -850,11 +875,11 @@ function devCourse(y,c,planned){
     ck:[[esc(c.dev||'–'),'개발교수'],[fmt(m.dev||0)+'원','개발비'],[c.weeks.length+'주','강의 구성']],
     sections:[
       {t:'개발 개요',html:`<table><tr><th>교과목</th><td>${esc(c.k)}</td></tr><tr><th>개발교수</th><td>${esc(c.dev)}${c.org?` (${esc(c.org)})`:''}</td></tr><tr><th>개발 분야</th><td>${esc(c.field||'–')}</td></tr><tr><th>제출일</th><td>${esc(c.submitted||'–')}</td></tr><tr><th>개발비 · 보고서비</th><td>${fmt(m.dev||0)}원 · ${fmt(m.rep||0)}원</td></tr></table>`,md:`- 개발교수: ${c.dev} (${c.org})\n- 분야: ${c.field}\n- 제출: ${c.submitted}`},
+      ...(c.full&&c.full.length ? c.full.map(s=>({t:s.t,html:fullHtml(s.b),md:fullMd(s.b)})) : [
       {t:'개발 필요성',html:ul(c.need),md:ulmd(c.need)},
       {t:'개발 목적',html:ul(c.purpose),md:ulmd(c.purpose)},
-      {t:'교과목 운영 계획',html:`<table><tr><th>교육목표</th><td>${esc(c.goal||'–')}</td></tr><tr><th>평가</th><td>${esc(c.eval)}</td></tr><tr><th>사용 AI</th><td>${esc(c.ai||'–')}</td></tr></table>`,md:`- 교육목표: ${c.goal}\n- 평가: ${c.eval}\n- 사용 AI: ${c.ai}`},
       {t:'주차별 교수·학습 계획',html:table(wc,c.weeks),md:md2table(wc,c.weeks)},
-      {t:'활용방안과 기대효과',html:`<h3>활용방안</h3>${ul(c.use)}<h3>기대효과</h3>${ul(c.effect)}`,md:`### 활용방안\n${ulmd(c.use)}\n\n### 기대효과\n${ulmd(c.effect)}`},
+      {t:'활용방안과 기대효과',html:`<h3>활용방안</h3>${ul(c.use)}<h3>기대효과</h3>${ul(c.effect)}`,md:''}]),
       {t:`운영 실적 (${semLabel(y)})`,html:run.length?table(runCols,run):`<p class="empty">${semLabel(y)}에 운영된 기록이 없습니다.</p>`,md:md2table(runCols,run)},
     ]});
 }
