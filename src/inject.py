@@ -24,7 +24,9 @@ if mp and os.path.exists(mp):
 sp=os.environ.get('DASH_SURVEY')
 if sp and os.path.exists(sp):
     for s,v in json.load(open(sp)).items(): meta[s]={**meta.get(s,{}),'survey':v}
-raw=dict(univs=univs,courses=courses,status=status,rows=rows,cancels=cancels,meta=meta,built=d['built'],public=public)
+dev=None; dp=os.environ.get('DASH_DEV')
+if dp and os.path.exists(dp): dev=json.load(open(dp))   # 개발보고서 요약(2025 통합 / 26-1 개별·통합 / 26-2 예정)
+raw=dict(univs=univs,courses=courses,status=status,rows=rows,cancels=cancels,meta=meta,built=d['built'],public=public,dev=dev)
 t=open(sys.argv[2]).read()
 if public:  # 게시용 HTML에는 마스킹 버튼 자체를 넣지 않음
     t=re.sub(r'\n\s*<button class="btn" id="privBtn"[^\n]*</button>','',t)

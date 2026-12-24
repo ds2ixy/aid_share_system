@@ -800,29 +800,88 @@ function repHTML(){const r=window._rep;const css=[...document.querySelectorAll('
 const txt = (v,ph)=> v? `<p>${esc(v).replace(/\n/g,'<br>')}</p>` : `<p class="empty">${ph||(isPub()?'–':'기본자료 입력에서 작성하세요.')}</p>`;
 const mdt = (v)=> v||'_(미작성)_';
 
-VIEWS.devrep = () => {
-  const sem = S.sem==='ALL' ? DB.sems[DB.sems.length-1] : S.sem;
-  const info=(DB.meta[sem]||{}).info||{}; const meta=courseMeta(sem);
-  const dev = meta.filter(c=>c.dev>0||c.weeks?.length);
-  const cnt = groupBy(DB.records.filter(r=>r.s===sem),'k');
-  const totDev = dev.reduce((s,c)=>s+(c.dev||0),0), totRep=dev.reduce((s,c)=>s+(c.rep||0),0);
-  const prog = dev.length? Math.round(dev.reduce((s,c)=>s+(c.weeks||[]).length,0)/(dev.length*14)*100):0;
-  const cols=[{t:'No',k:'i',n:1},{t:'교과목명',k:'k'},{t:'과정책임자',k:'lead'},{t:'개발비',k:'dev',n:1},{t:'보고서비',k:'rep',n:1},{t:'개발 진도',k:'w',n:1,raw:r=>`${r.weeks.length}/14주`},{t:'수강신청',k:'n',n:1}];
-  const data=dev.map((c,i)=>({i:i+1,...c,weeks:c.weeks||[],w:`${(c.weeks||[]).length}/14주`,n:(cnt.get(c.k)||[]).length}));
-  const wk=(c)=>`<div style="display:flex;gap:2px">${Array.from({length:14},(_,i)=>`<span title="${i+1}주" style="width:14px;height:14px;border-radius:3px;background:${(c.weeks||[]).includes(i+1)?'var(--bar)':'var(--panel2)'};border:1px solid var(--line)"></span>`).join('')}</div>`;
-  const leadsAll = meta.filter(c=>c.lead).map(c=>{const bi=banInfo(sem,c.k,c);return {...c,ban:bi.ban,fee:bi.fee}});
-  return reportShell({eyebrow:'공유학점 · 개발보고서',title:'교과목 개발보고서',sub:`${info.title||'공유학점 교육과정'} · ${semLabel(sem)}`,
-    lead:`교과목 정보(개발비·과정책임자·개발 주차)와 수강신청 자료로 자동 생성한 보고서입니다.`,
-    ck:[[dev.length,'개발 교과목'],[fmt(totDev)+'원','개발비'],[prog+'%','평균 개발 진도']],
+/* ===== 개발보고서: 2025학년도 통합 1권 · 26-1 개별 6 + 통합 1 · 26-2 개별 5 + 통합 1(예정) ===== */
+const DEV_YEARS=[['2025','2025학년도 (통합)'],['2026-1','26년 1학기'],['2026-2','26년 2학기 (예정)']];
+const devYear = () => S.devY || (S.sem==='ALL'||S.sem>='2026-2' ? (S.sem==='ALL'?'2026-1':'2026-2') : S.sem<'2026-1' ? '2025' : S.sem);
+const devMeta = k => { for(const s of ['2026-2','2026-1']) { const c=courseMeta(s).find(x=>ckey(x.k)===ckey(k)); if(c) return c; } return {}; };
+function devRun(k){ // 개발 후 운영 실적(교과 수강·수료)
+  return DB.sems.map(s=>{const v=DB.records.filter(r=>r.s===s&&ckey(r.k)===ckey(k)); if(!v.length) return null; const st=stat(v); return {s,n:st.n,d:st.done,r:st.done+st.fail?st.rate+'%':'수강중',avg:st.avg??'–'};}).filter(Boolean);
+}
+const runCols=[{t:'운영 학기',k:'s',f:r=>semLabel(r.s),raw:r=>semLabel(r.s)},{t:'수강',k:'n',n:1},{t:'수료',k:'d',n:1},{t:'수료율',k:'r',n:1},{t:'평균 총점',k:'avg',n:1}];
+const ul = a => a&&a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="empty">–</p>';
+const ulmd = a => a&&a.length?a.map(x=>`- ${x}`).join('\n'):'–';
+function devTabs(){ return `<div class="toolbar"><div class="seg">${DEV_YEARS.map(([y,l])=>`<button class="${devYear()===y?'on':''}" onclick="S.devY='${y}';S.devP='all';render()">${l}</button>`).join('')}</div></div>`; }
+function devParts(y,D){
+  if(y==='2025') return '';
+  const cs=(D&&D.courses)||[]; const p=S.devP||'all';
+  return `<div class="toolbar"><div class="seg" style="flex-wrap:wrap">${[['all','통합 보고서'],...cs.map((c,i)=>[String(i),c.k])].map(([id,l])=>`<button class="${p===id?'on':''}" onclick="S.devP='${id}';render()">${esc(l)}</button>`).join('')}</div><span class="meta">${y==='2026-1'?'개별 6과목 + 통합 1':'개별 5과목 + 통합 1 (예정)'}</span></div>`;
+}
+function dev2025(D){
+  const cs=D.courses;
+  const cc=[{t:'No',k:'i',n:1},{t:'교과목명',k:'k'},{t:'역량',k:'comp'},{t:'과정책임자',k:'lead'}];
+  const compOf={'문서작성':'문서 작성 및 편집 자동화','글쓰기':'문서 작성 및 편집 자동화','문서교정':'문서 작성 및 편집 자동화','일정관리':'커뮤니케이션 및 일정 관리','정보검색':'데이터 및 AI 활용'};
+  const rows=cs.map((c,i)=>({i:i+1,k:c.k,comp:(Object.entries(compOf).find(([w])=>c.k.includes(w))||[,''])[1],lead:devMeta(c.k).lead||'–'}));
+  const run=cs.flatMap(c=>devRun(c.k).map(r=>({...r,k:c.k})));
+  return reportShell({eyebrow:'공유학점 · 개발보고서 (2025학년도 통합)',title:'디지털 역량 강화 교과목 개발 보고서',sub:'2025학년도 · AIDX 공유학점 프로그램',
+    lead:`${D.sub}. ${D.org} 연구 · 제출 ${D.submitted}`,
+    ck:[[cs.length,'개발 교과목'],[D.competencies.length+'대','AID 디지털 역량'],[D.univs,'참여 대학']],
     sections:[
-      {t:'사업 개요',html:`<table><tr><th>사업명</th><td>${esc(info.title||'–')}</td></tr><tr><th>주관기관</th><td>${esc(info.org||'–')}</td></tr><tr><th>운영기간</th><td>${esc(info.period||'–')}</td></tr><tr><th>담당자</th><td>${esc(info.manager||'–')}</td></tr></table>${txt(info.goal)}`,
-        md:`- 사업명: ${info.title||'–'}\n- 주관기관: ${info.org||'–'}\n- 운영기간: ${info.period||'–'}\n- 담당자: ${info.manager||'–'}\n\n${mdt(info.goal)}`},
-      {t:'개발 교과목 현황',html:dev.length?table(cols.map(c=>c.k==='w'?{...c,f:wk}:c),data,{foot:['','합계','',fmt(totDev),fmt(totRep),prog+'%',fmt(data.reduce((s,x)=>s+x.n,0))]}):'<p class="empty">개발비 또는 개발 주차가 입력된 교과목이 없습니다.</p>',md:md2table(cols,data)},
-      {t:'개발 개요',html:txt(info.devSummary),md:mdt(info.devSummary)},
-      {t:'과정책임자 배정',html:table([{t:'교과목명',k:'k'},{t:'과정책임자',k:'lead'},{t:'분반',k:'ban',n:1},{t:'강의료',k:'fee',n:1}],leadsAll,{foot:['','합계',fmt(leadsAll.reduce((s,x)=>s+x.ban,0)),fmt(leadsAll.reduce((s,x)=>s+x.fee,0))]}),md:md2table([{t:'교과목명',k:'k'},{t:'과정책임자',k:'lead'},{t:'분반',k:'ban'}],leadsAll)},
-      {t:'예산 집행',html:`<p>개발비 <b>${fmt(totDev)}원</b>, 보고서비 <b>${fmt(totRep)}원</b>, 합계 <b>${fmt(totDev+totRep)}원</b>.</p>`,md:`개발비 ${fmt(totDev)}원, 보고서비 ${fmt(totRep)}원, 합계 ${fmt(totDev+totRep)}원`},
-      {t:'품질관리 · 검수',html:txt(info.devQuality),md:mdt(info.devQuality)},
+      {t:'보고서 개요',html:`<table><tr><th>보고서명</th><td>${esc(D.title)}</td></tr><tr><th>사업</th><td>${esc(D.sub)}</td></tr><tr><th>연구기관</th><td>${esc(D.org)}</td></tr><tr><th>책임연구원</th><td>${esc(D.lead)}</td></tr><tr><th>공동연구원</th><td>${esc(D.co.join(', '))}</td></tr><tr><th>제출</th><td>${esc(D.submitted)} · 컨소시엄 참여 ${D.univs}개교</td></tr></table><h3>원본 보고서 구성</h3><ol>${D.chapters.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`,
+       md:`- 보고서명: ${D.title}\n- 연구기관: ${D.org}\n- 책임연구원: ${D.lead}\n- 공동연구원: ${D.co.join(', ')}\n- 제출: ${D.submitted}`},
+      {t:'AID 8대 디지털 역량 체계',html:`<p>국내외 프레임워크 분석과 산업체 요구 역량 조사를 종합해 <b>8대 디지털 역량과 ${D.skills}개 세부 스킬</b>을 도출하고, 레벨 1(기초)~3(고급)으로 단계화했다.</p><ol>${D.competencies.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`,md:D.competencies.map((c,i)=>`${i+1}. ${c}`).join('\n')},
+      {t:'3개년 개발 계획과 방법론',html:`<p><b>로드맵</b> — ${esc(D.roadmap)}</p><p><b>개발 방법론</b> — ${esc(D.method)}</p><h3>품질 관리 3단계 검증</h3>${ul(D.quality)}`,md:`- 로드맵: ${D.roadmap}\n- 방법론: ${D.method}\n${ulmd(D.quality)}`},
+      {t:'2025년 개발 교과목',html:table(cc,rows)+cs.map(c=>`<h3>${esc(c.k)}</h3><p>${esc(c.overview)}</p><p><b>학습 목표</b></p>${ul(c.goals)}<p class="meta">교수학습: ${esc(c.method)} · 평가: ${esc(c.eval)}</p>`).join(''),
+       md:md2table(cc,rows)+'\n\n'+cs.map(c=>`### ${c.k}\n${c.overview}\n\n${ulmd(c.goals)}`).join('\n\n')},
+      {t:'마이크로디그리 트랙 설계',html:`<p>개발 교과목을 묶어 단계별(Lv.1 기초 / Lv.2 심화) 8개 트랙을 설계했다.</p>${ul(D.tracks)}<p class="meta">현재 운영 중인 4대 마이크로디그리(문서 자동화·커뮤니케이션·정보 데이터 활용·스마트 워킹)로 정리되어 디지털배지 발급 기준이 되었다.</p>`,md:ulmd(D.tracks)},
+      {t:'개발 교과목 운영 실적',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">운영 자료 없음</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)},
     ]});
+}
+function devCourse(y,c,planned){
+  const m=devMeta(c.k), run=devRun(c.k);
+  if(planned) return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별 · 예정)`,title:c.k,sub:`${semLabel(y)} 교과목 개발 (예정)`,
+    lead:'개발보고서가 제출되면 개요·주차별 계획·기대효과가 이 자리에 채워집니다.',ck:[[m.lead||'–','과정책임자'],[fmt(m.dev||0)+'원','개발비'],[`${(m.weeks||[]).length}/14`,'개발 진도(주)']],
+    sections:[{t:'개발 현황',html:`<table><tr><th>교과목</th><td>${esc(c.k)}</td></tr><tr><th>과정책임자</th><td>${esc(m.lead||'–')}</td></tr><tr><th>개발비 · 보고서비</th><td>${fmt(m.dev||0)}원 · ${fmt(m.rep||0)}원</td></tr><tr><th>상태</th><td>보고서 제출 예정</td></tr></table>`,md:`- 과정책임자: ${m.lead||'–'}\n- 개발비: ${m.dev||0}`},
+      {t:'운영 실적',html:run.length?table(runCols,run):'<p class="empty">–</p>',md:md2table(runCols,run)}]});
+  const wc=[{t:'주차',k:'w',n:1},{t:'주제',k:'topic'}];
+  return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별)`,title:c.k,sub:`교과목 개발 보고서 · ${semLabel(y)}`,
+    lead:`콘텐츠 개발교수 ${c.dev}${c.org?` (${c.org})`:''} · 개발 분야 ${c.field||'–'} · 제출 ${c.submitted||'–'}`,
+    ck:[[esc(c.dev||'–'),'개발교수'],[fmt(m.dev||0)+'원','개발비'],[c.weeks.length+'주','강의 구성']],
+    sections:[
+      {t:'개발 개요',html:`<table><tr><th>교과목</th><td>${esc(c.k)}</td></tr><tr><th>개발교수</th><td>${esc(c.dev)}${c.org?` (${esc(c.org)})`:''}</td></tr><tr><th>개발 분야</th><td>${esc(c.field||'–')}</td></tr><tr><th>제출일</th><td>${esc(c.submitted||'–')}</td></tr><tr><th>개발비 · 보고서비</th><td>${fmt(m.dev||0)}원 · ${fmt(m.rep||0)}원</td></tr></table>`,md:`- 개발교수: ${c.dev} (${c.org})\n- 분야: ${c.field}\n- 제출: ${c.submitted}`},
+      {t:'개발 필요성',html:ul(c.need),md:ulmd(c.need)},
+      {t:'개발 목적',html:ul(c.purpose),md:ulmd(c.purpose)},
+      {t:'교과목 운영 계획',html:`<table><tr><th>교육목표</th><td>${esc(c.goal||'–')}</td></tr><tr><th>평가</th><td>${esc(c.eval)}</td></tr><tr><th>사용 AI</th><td>${esc(c.ai||'–')}</td></tr></table>`,md:`- 교육목표: ${c.goal}\n- 평가: ${c.eval}\n- 사용 AI: ${c.ai}`},
+      {t:'주차별 교수·학습 계획',html:table(wc,c.weeks),md:md2table(wc,c.weeks)},
+      {t:'활용방안과 기대효과',html:`<h3>활용방안</h3>${ul(c.use)}<h3>기대효과</h3>${ul(c.effect)}`,md:`### 활용방안\n${ulmd(c.use)}\n\n### 기대효과\n${ulmd(c.effect)}`},
+      {t:'운영 실적',html:run.length?table(runCols,run):'<p class="empty">아직 운영 전입니다.</p>',md:md2table(runCols,run)},
+    ]});
+}
+function devTotal(y,D){
+  const cs=D.courses, planned=!!D.planned;
+  const rows=cs.map((c,i)=>{const m=devMeta(c.k);return {i:i+1,k:c.k,dev:c.dev||m.lead||'–',org:c.org||'',field:c.field||'',sub:c.submitted||(planned?'예정':''),cost:m.dev||0,rep:m.rep||0}});
+  const tc=rows.reduce((s,x)=>s+x.cost,0), tr=rows.reduce((s,x)=>s+x.rep,0);
+  const cols=[{t:'No',k:'i',n:1},{t:'교과목명',k:'k'},{t:planned?'과정책임자':'개발교수',k:'dev'},...(planned?[]:[{t:'소속',k:'org'},{t:'제출일',k:'sub'}]),{t:'개발비',k:'cost',n:1},{t:'보고서비',k:'rep',n:1}];
+  const run=cs.flatMap(c=>devRun(c.k).map(r=>({...r,k:c.k})));
+  const secs=[
+    {t:'개발 개요',html:`<p>${semLabel(y)}에는 ${cs.length}개 교과목을 ${planned?'개발할 예정이다':'개발했다'}. ${planned?'각 과목 개발보고서가 제출되면 개별 보고서와 이 통합 보고서에 자동으로 반영된다.':`각 교과목은 1주차 공통 콘텐츠(AI 윤리와 책임)를 포함한 ${Math.max(...cs.map(c=>c.weeks.length))}주 구성이며, 평가는 출석 20%·과제 80%를 기본으로 한다.`}</p>`+table(cols,rows,{foot:['','합계','',...(planned?[]:['','']),fmt(tc),fmt(tr)]}),md:md2table(cols,rows)},
+  ];
+  if(!planned){
+    secs.push({t:'교과목별 개발 목적',html:cs.map(c=>`<h3>${esc(c.k)} <span class="meta">${esc(c.dev)} · ${esc(c.org)}</span></h3>${ul(c.purpose.length?c.purpose:c.need)}`).join(''),md:cs.map(c=>`### ${c.k}\n${ulmd(c.purpose.length?c.purpose:c.need)}`).join('\n\n')});
+    secs.push({t:'주차별 구성 한눈에 보기',html:cs.map(c=>`<h3>${esc(c.k)}</h3><p class="meta">${c.weeks.map(w=>`${w.w}주 ${esc(w.topic)}`).join(' · ')}</p>`).join(''),md:cs.map(c=>`### ${c.k}\n${c.weeks.map(w=>`${w.w}주 ${w.topic}`).join(' / ')}`).join('\n\n')});
+    const eff=cs.flatMap(c=>c.effect.slice(0,2).map(e=>`[${c.k}] ${e}`));
+    secs.push({t:'종합 기대효과',html:ul(eff),md:ulmd(eff)});
+  }
+  secs.push({t:'운영 실적',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">아직 운영 전입니다.</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)});
+  return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 통합${planned?' · 예정':''})`,title:'교과목 개발 통합 보고서',sub:`${semLabel(y)} · 개발 ${cs.length}과목`,
+    lead:planned?'개발 예정 과목과 예산 현황입니다. 보고서가 제출되면 내용이 채워집니다.':'개별 개발보고서를 모아 자동으로 정리한 통합 보고서입니다.',
+    ck:[[cs.length,'개발 교과목'],[fmt(tc)+'원','개발비 합계'],[planned?'예정':`${cs.filter(c=>c.submitted).length}/${cs.length}`,'보고서 제출']],sections:secs});
+}
+VIEWS.devrep = () => {
+  const y=devYear(), D=(RAW.dev||{})[y];
+  if(!D) return '<div class="card empty">개발보고서 자료가 없습니다.</div>';
+  if(y==='2025') return dev2025(D);
+  const p=S.devP||'all';
+  return devParts(y,D)+(p==='all'?devTotal(y,D):devCourse(y,D.courses[+p],!!D.planned));
 };
 
 /* ===== 완료보고서 엔진 (2025-2·2026-1 샘플 보고서 구조) =====
@@ -1130,7 +1189,10 @@ function go(v){if(blocked(v))v='home';S.view=v;S.page=0;location.hash=v;renderSh
 function renderShell(){
   document.getElementById('side').innerHTML=`<div class="logo"><div class="mk">AID</div><div><b>전문대학 AID 컨소시엄</b><small>공유학점 운영 현황</small></div></div>`+
     menu().map(g=>`<div class="grp">${g.grp}</div>`+g.items.map(it=>`<button class="nav ${S.view===it.id?'on':''}" onclick="go('${it.id}')"><span class="ic">${it.ic}</span>${it.t}${it.tag?`<span class="tag">${it.tag}</span>`:''}</button>`).join('')).join('');
-  document.getElementById('semSeg').innerHTML=[...DB.sems,'ALL'].map(s=>`<button class="${S.sem===s?'on':''}" onclick="S.sem='${s}';LS.set('sem',S.sem);S.page=0;renderShell();render()">${semLabel(s)}</button>`).join('');
+  // 개발보고서 화면에서는 위쪽 탭이 학기 대신 개발 단위(2025 통합 / 26-1 / 26-2 예정)로 바뀜
+  const isDev=S.view==='devrep'; document.getElementById('univSel').style.display=isDev?'none':'';
+  if(isDev) document.getElementById('semSeg').innerHTML=DEV_YEARS.map(([y,l])=>`<button class="${devYear()===y?'on':''}" onclick="S.devY='${y}';S.devP='all';renderShell();render()">${l}</button>`).join('');
+  else document.getElementById('semSeg').innerHTML=[...DB.sems,'ALL'].map(s=>`<button class="${S.sem===s?'on':''}" onclick="S.sem='${s}';LS.set('sem',S.sem);S.page=0;renderShell();render()">${semLabel(s)}</button>`).join('');
   const univs=uniq(DB.records.filter(r=>S.sem==='ALL'||r.s===S.sem).map(r=>r.u)).sort();
   if(S.univ!=='ALL'&&!univs.includes(S.univ)) S.univ='ALL';
   document.getElementById('univSel').innerHTML=`<option value="ALL">전체 대학 (${univs.length})</option>`+univs.map(u=>`<option ${S.univ===u?'selected':''}>${u}</option>`).join('');
