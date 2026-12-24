@@ -798,9 +798,13 @@ function reportShell(r){ // r:{eyebrow,title,sub,lead,ck:[[v,l]],sections:[{t,ht
   return `<div class="rep"><nav class="toc"><b style="font-size:13px">목차</b>${r.sections.map((s,i)=>`<a href="#sec${i}" onclick="document.getElementById('sec${i}').scrollIntoView({behavior:'smooth'});return false"><small>${String(i+1).padStart(2,'0')}</small>${s.t}</a>`).join('')}</nav>
   <div class="paper"><div class="cover"><div class="eb">${r.eyebrow}</div><div class="rule"></div><h1>${r.title}</h1><div class="sub">${r.sub}</div><p>${r.lead}</p>
     <div class="ck">${r.ck.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div></div>
-  ${isPub()?'':`<div class="rbar"><button class="btn" onclick="repMD()">↓ MD 다운로드</button><button class="btn" onclick="repHTML()">↓ HTML 다운로드</button><button class="btn" onclick="repPDF()">↓ PDF 다운로드 (A4)</button></div>`}
+  ${isPub()?'':`<div class="rbar"><button class="btn" onclick="repMD()">↓ MD 다운로드</button><button class="btn" onclick="repHTML()">↓ HTML 다운로드</button><button class="btn" onclick="repPDF()">↓ PDF 다운로드 (A4)</button>${r.orig?`<button class="btn pri" onclick="dlOriginal()">↓ 원문 PDF 받기</button>`:''}</div>`}
   ${r.sections.map((s,i)=>`<section class="sec" id="sec${i}"><h2><small>${String(i+1).padStart(2,'0')}</small>${s.t}</h2>${s.html}</section>`).join('')}</div></div>`;
 }
+/* 개발보고서 원문 PDF (내부용 artifact에 함께 올린 파일) */
+async function dlOriginal(){ const o=window._rep&&window._rep.orig; if(!o) return;
+  try{ toast('원문을 불러오는 중…'); const r=await fetch(o.path); if(!r.ok) throw new Error(r.status); await download(o.name, await r.blob(), 'application/pdf'); }
+  catch(e){ toast('원문 파일을 불러오지 못했습니다'); } }
 function repMD(){const r=window._rep;download(`${r.title}_${r.sub}.md`.replace(/[\\/:*?"<>|·\s]+/g,'_'),`# ${r.title}\n\n${r.sub}\n\n${r.ck.map(([v,l])=>`- **${l}**: ${v}`).join('\n')}\n\n`+r.sections.map((s,i)=>`## ${i+1}. ${s.t}\n\n${s.md}\n`).join('\n'),'text/markdown')}
 function repHTML(){const r=window._rep;const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   download(`${r.title}_${r.sub}.html`.replace(/[\\/:*?"<>|·\s]+/g,'_'),`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>${css}</style></head><body><main style="max-width:900px;margin:auto">${document.querySelector('.paper').outerHTML.replace(/<div class="rbar">[\s\S]*?<\/div>/,'')}</main></body></html>`,'text/html')}
@@ -831,8 +835,8 @@ function dev2025(D){
   const compOf={'문서작성':'문서 작성 및 편집 자동화','글쓰기':'문서 작성 및 편집 자동화','문서교정':'문서 작성 및 편집 자동화','일정관리':'커뮤니케이션 및 일정 관리','정보검색':'데이터 및 AI 활용'};
   const rows=cs.map((c,i)=>({i:i+1,k:c.k,comp:(Object.entries(compOf).find(([w])=>c.k.includes(w))||[,''])[1],lead:devMeta(c.k).lead||'–'}));
   const run=cs.flatMap(c=>devRun(c.k).map(r=>({...r,k:c.k})));
-  return reportShell({eyebrow:'공유학점 · 개발보고서 (2025학년도 통합)',title:'디지털 역량 강화 교과목 개발 보고서',sub:'2025학년도 · AIDX 공유학점 프로그램',
-    lead:`${D.sub}. ${D.org} 연구 · 제출 ${D.submitted}`,
+  return reportShell({orig:D.orig,eyebrow:'공유학점 · 개발보고서 (2025학년도 통합)',title:'디지털 역량 강화 교과목 개발 보고서',sub:'2025학년도 · AIDX 공유학점 프로그램',
+    lead:`${D.sub}. ${D.org} 연구 · 제출 ${D.submitted}. 아래는 211쪽 원문의 핵심을 정리한 것이며, 전체는 원문 PDF로 볼 수 있습니다.`,
     ck:[[cs.length,'개발 교과목'],[D.competencies.length+'대','AID 디지털 역량'],[D.univs,'참여 대학']],
     sections:[
       {t:'보고서 개요',html:`<table><tr><th>보고서명</th><td>${esc(D.title)}</td></tr><tr><th>사업</th><td>${esc(D.sub)}</td></tr><tr><th>연구기관</th><td>${esc(D.org)}</td></tr><tr><th>책임연구원</th><td>${esc(D.lead)}</td></tr><tr><th>공동연구원</th><td>${esc(D.co.join(', '))}</td></tr><tr><th>제출</th><td>${esc(D.submitted)} · 컨소시엄 참여 ${D.univs}개교</td></tr></table><h3>원본 보고서 구성</h3><ol>${D.chapters.map(c=>`<li>${esc(c)}</li>`).join('')}</ol>`,
@@ -870,7 +874,7 @@ function devCourse(y,c,planned){
     sections:[{t:'개발 현황',html:`<table><tr><th>교과목</th><td>${esc(c.k)}</td></tr><tr><th>과정책임자</th><td>${esc(m.lead||'–')}</td></tr><tr><th>개발비 · 보고서비</th><td>${fmt(m.dev||0)}원 · ${fmt(m.rep||0)}원</td></tr><tr><th>상태</th><td>보고서 제출 예정</td></tr></table>`,md:`- 과정책임자: ${m.lead||'–'}\n- 개발비: ${m.dev||0}`},
       {t:`운영 실적 (${semLabel(y)})`,html:run.length?table(runCols,run):`<p class="empty">${semLabel(y)}에 운영된 기록이 없습니다.</p>`,md:md2table(runCols,run)}]});
   const wc=[{t:'주차',k:'w',n:1},{t:'주제',k:'topic'}];
-  return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별)`,title:c.k,sub:`교과목 개발 보고서 · ${semLabel(y)}`,
+  return reportShell({orig:c.orig,eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별)`,title:c.k,sub:`교과목 개발 보고서 · ${semLabel(y)}`,
     lead:`콘텐츠 개발교수 ${c.dev}${c.org?` (${c.org})`:''} · 개발 분야 ${c.field||'–'} · 제출 ${c.submitted||'–'}`,
     ck:[[esc(c.dev||'–'),'개발교수'],[fmt(m.dev||0)+'원','개발비'],[c.weeks.length+'주','강의 구성']],
     sections:[

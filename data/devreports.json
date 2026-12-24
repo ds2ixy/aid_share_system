@@ -418,7 +418,11 @@
      }
     ]
    }
-  ]
+  ],
+  "orig": {
+   "path": "originals/dev2025.pdf",
+   "name": "2025_AIDX_공유학점_디지털역량강화_교과목개발보고서.pdf"
+  }
  },
  "2026-1": {
   "courses": [
@@ -1721,7 +1725,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_gpter.pdf",
+     "name": "26-1_교과목개발보고서_AI Lifestyle My GPTer.pdf"
+    }
    },
    {
     "k": "AI 데이터 관리(1)",
@@ -3675,7 +3683,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_data.pdf",
+     "name": "26-1_교과목개발보고서_AI 데이터 관리(1).pdf"
+    }
    },
    {
     "k": "AI 회의 관리(1)",
@@ -5498,7 +5510,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_meeting.pdf",
+     "name": "26-1_교과목개발보고서_AI 회의 관리(1).pdf"
+    }
    },
    {
     "k": "AI 클라우드 활용법(1)",
@@ -7259,7 +7275,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_cloud.pdf",
+     "name": "26-1_교과목개발보고서_AI 클라우드 활용법(1).pdf"
+    }
    },
    {
     "k": "AI 협업도구 활용(1)",
@@ -9364,7 +9384,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_collab.pdf",
+     "name": "26-1_교과목개발보고서_AI 협업도구 활용(1).pdf"
+    }
    },
    {
     "k": "AI 이메일 커뮤니케이션(1)",
@@ -11091,7 +11115,11 @@
        }
       ]
      }
-    ]
+    ],
+    "orig": {
+     "path": "originals/dev261_email.pdf",
+     "name": "26-1_교과목개발보고서_AI 이메일 커뮤니케이션(1).pdf"
+    }
    }
   ]
  },
