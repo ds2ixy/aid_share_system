@@ -872,8 +872,10 @@ const mdt = (v)=> v||'_(미작성)_';
 const DEV_YEARS=[['2025','2025학년도 (통합)'],['2026-1','26년 1학기'],['2026-2','26년 2학기 (예정)']];
 const devYear = () => S.devY || (S.sem==='ALL'||S.sem>='2026-2' ? (S.sem==='ALL'?'2026-1':'2026-2') : S.sem<'2026-1' ? '2025' : S.sem);
 const devMeta = k => { for(const s of ['2026-2','2026-1']) { const c=courseMeta(s).find(x=>ckey(x.k)===ckey(k)); if(c) return c; } return {}; };
-function devRun(k){ // 개발 후 운영 실적(교과 수강·수료)
-  return DB.sems.map(s=>{const v=DB.records.filter(r=>r.s===s&&ckey(r.k)===ckey(k)); if(!v.length) return null; const st=stat(v); return {s,n:st.n,d:st.done,r:st.done+st.fail?st.rate+'%':'수강중',avg:st.avg??'–'};}).filter(Boolean);
+// 개발보고서의 운영 실적은 해당 개발 기간의 학기만 (2025 → 25-1·25-2, 26-1 → 26-1, 26-2 → 26-2)
+const devSems = y => y==='2025' ? DB.sems.filter(s=>s.startsWith('2025')) : [y];
+function devRun(k,y){ // 운영 실적(교과 수강·수료)
+  return devSems(y||devYear()).map(s=>{const v=DB.records.filter(r=>r.s===s&&ckey(r.k)===ckey(k)); if(!v.length) return null; const st=stat(v); return {s,n:st.n,d:st.done,r:st.done+st.fail?st.rate+'%':'수강중',avg:st.avg??'–'};}).filter(Boolean);
 }
 const runCols=[{t:'운영 학기',k:'s',f:r=>semLabel(r.s),raw:r=>semLabel(r.s)},{t:'수강',k:'n',n:1},{t:'수료',k:'d',n:1},{t:'수료율',k:'r',n:1},{t:'평균 총점',k:'avg',n:1}];
 const ul = a => a&&a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="empty">–</p>';
@@ -901,7 +903,7 @@ function dev2025(D){
       {t:'2025년 개발 교과목',html:table(cc,rows)+cs.map(c=>`<h3>${esc(c.k)}</h3><p>${esc(c.overview)}</p><p><b>학습 목표</b></p>${ul(c.goals)}<p class="meta">교수학습: ${esc(c.method)} · 평가: ${esc(c.eval)}</p>`).join(''),
        md:md2table(cc,rows)+'\n\n'+cs.map(c=>`### ${c.k}\n${c.overview}\n\n${ulmd(c.goals)}`).join('\n\n')},
       {t:'마이크로디그리 트랙 설계',html:`<p>개발 교과목을 묶어 단계별(Lv.1 기초 / Lv.2 심화) 8개 트랙을 설계했다.</p>${ul(D.tracks)}<p class="meta">현재 운영 중인 4대 마이크로디그리(문서 자동화·커뮤니케이션·정보 데이터 활용·스마트 워킹)로 정리되어 디지털배지 발급 기준이 되었다.</p>`,md:ulmd(D.tracks)},
-      {t:'개발 교과목 운영 실적',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">운영 자료 없음</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)},
+      {t:'개발 교과목 운영 실적 (2025학년도)',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">2025학년도에 운영된 기록이 없습니다.</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)},
     ]});
 }
 function devCourse(y,c,planned){
@@ -909,7 +911,7 @@ function devCourse(y,c,planned){
   if(planned) return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별 · 예정)`,title:c.k,sub:`${semLabel(y)} 교과목 개발 (예정)`,
     lead:'개발보고서가 제출되면 개요·주차별 계획·기대효과가 이 자리에 채워집니다.',ck:[[m.lead||'–','과정책임자'],[fmt(m.dev||0)+'원','개발비'],[`${(m.weeks||[]).length}/14`,'개발 진도(주)']],
     sections:[{t:'개발 현황',html:`<table><tr><th>교과목</th><td>${esc(c.k)}</td></tr><tr><th>과정책임자</th><td>${esc(m.lead||'–')}</td></tr><tr><th>개발비 · 보고서비</th><td>${fmt(m.dev||0)}원 · ${fmt(m.rep||0)}원</td></tr><tr><th>상태</th><td>보고서 제출 예정</td></tr></table>`,md:`- 과정책임자: ${m.lead||'–'}\n- 개발비: ${m.dev||0}`},
-      {t:'운영 실적',html:run.length?table(runCols,run):'<p class="empty">–</p>',md:md2table(runCols,run)}]});
+      {t:`운영 실적 (${semLabel(y)})`,html:run.length?table(runCols,run):`<p class="empty">${semLabel(y)}에 운영된 기록이 없습니다.</p>`,md:md2table(runCols,run)}]});
   const wc=[{t:'주차',k:'w',n:1},{t:'주제',k:'topic'}];
   return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 개별)`,title:c.k,sub:`교과목 개발 보고서 · ${semLabel(y)}`,
     lead:`콘텐츠 개발교수 ${c.dev}${c.org?` (${c.org})`:''} · 개발 분야 ${c.field||'–'} · 제출 ${c.submitted||'–'}`,
@@ -921,7 +923,7 @@ function devCourse(y,c,planned){
       {t:'교과목 운영 계획',html:`<table><tr><th>교육목표</th><td>${esc(c.goal||'–')}</td></tr><tr><th>평가</th><td>${esc(c.eval)}</td></tr><tr><th>사용 AI</th><td>${esc(c.ai||'–')}</td></tr></table>`,md:`- 교육목표: ${c.goal}\n- 평가: ${c.eval}\n- 사용 AI: ${c.ai}`},
       {t:'주차별 교수·학습 계획',html:table(wc,c.weeks),md:md2table(wc,c.weeks)},
       {t:'활용방안과 기대효과',html:`<h3>활용방안</h3>${ul(c.use)}<h3>기대효과</h3>${ul(c.effect)}`,md:`### 활용방안\n${ulmd(c.use)}\n\n### 기대효과\n${ulmd(c.effect)}`},
-      {t:'운영 실적',html:run.length?table(runCols,run):'<p class="empty">아직 운영 전입니다.</p>',md:md2table(runCols,run)},
+      {t:`운영 실적 (${semLabel(y)})`,html:run.length?table(runCols,run):`<p class="empty">${semLabel(y)}에 운영된 기록이 없습니다.</p>`,md:md2table(runCols,run)},
     ]});
 }
 function devTotal(y,D){
@@ -939,7 +941,7 @@ function devTotal(y,D){
     const eff=cs.flatMap(c=>c.effect.slice(0,2).map(e=>`[${c.k}] ${e}`));
     secs.push({t:'종합 기대효과',html:ul(eff),md:ulmd(eff)});
   }
-  secs.push({t:'운영 실적',html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):'<p class="empty">아직 운영 전입니다.</p>',md:md2table([{t:'교과목명',k:'k'},...runCols],run)});
+  secs.push({t:`운영 실적 (${semLabel(y)})`,html:run.length?table([{t:'교과목명',k:'k'},...runCols],run):`<p class="empty">${semLabel(y)}에 운영된 기록이 없습니다.</p>`,md:md2table([{t:'교과목명',k:'k'},...runCols],run)});
   return reportShell({eyebrow:`공유학점 · 개발보고서 (${semLabel(y)} 통합${planned?' · 예정':''})`,title:'교과목 개발 통합 보고서',sub:`${semLabel(y)} · 개발 ${cs.length}과목`,
     lead:planned?'개발 예정 과목과 예산 현황입니다. 보고서가 제출되면 내용이 채워집니다.':'개별 개발보고서를 모아 자동으로 정리한 통합 보고서입니다.',
     ck:[[cs.length,'개발 교과목'],[fmt(tc)+'원','개발비 합계'],[planned?'예정':`${cs.filter(c=>c.submitted).length}/${cs.length}`,'보고서 제출']],sections:secs});
