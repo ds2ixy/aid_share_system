@@ -958,6 +958,26 @@ const STD = {
     ['디지털 교육 격차 해소와 ESG 실천','소외 계층 학습자 지원, 디지털 기기 대여, 지역 주민 공개 강좌 등을 단계적으로 확대하고 디지털 윤리·지속가능 발전 교육을 통합한다.'],
     ['마이크로디그리·디지털배지 연계 강화','4개 마이크로디그리 과정의 단계적 이수(기초→심화)를 안내하고, 2과목 이수자를 대상으로 잔여 과목 수강을 독려하여 디지털배지 발급을 확대한다.']],
 };
+/* 성적 분석: 출석·과제·시험·총점 평균과 총점 구간 분포 */
+function gradeSection(rs, rsAll, univ){
+  const g=rs.filter(r=>r.t!=null&&r.c!=='수강중'); if(!g.length) return {html:'<p class="empty">성적이 아직 반영되지 않았습니다.</p>',md:'_(성적 미반영)_',sum:null};
+  const avg=(a,f)=>{const v=a.map(f).filter(x=>x!=null);return v.length?+(v.reduce((s,x)=>s+x,0)/v.length).toFixed(1):null};
+  // 과제·시험은 과목에 따라 하나만 보므로, 다른 쪽 점수가 있는 학생의 0점은 평균에서 뺌
+  const row=(label,a)=>({label,n:a.length,a:avg(a,r=>r.a),h:avg(a,r=>r.h!=null&&!(r.e>0)?r.h:null),e:avg(a,r=>r.e!=null&&!(r.h>0)&&!(r.h===0&&r.e===0&&r.s<'2026-2')?r.e:null),t:avg(a,r=>r.t)});
+  const gA=rsAll.filter(r=>r.t!=null&&r.c!=='수강중');
+  const top=[row(univ?'우리대학':'전체',g)].concat(univ?[row('전체 참여대학',gA)]:[]);
+  const bands=[['90점 이상',r=>r.t>=90],['80~89점',r=>r.t>=80&&r.t<90],['70~79점',r=>r.t>=70&&r.t<80],['70점 미만',r=>r.t<70]];
+  const dist=bands.map(([l,f])=>{const n=g.filter(f).length;return {label:l,a:n,r:(n/g.length*100).toFixed(1)}});
+  const byK=[...groupBy(g,'k')].map(([k,v])=>({...row(k,v),cat:cinfo(k).cat})).sort((a,b)=>byCourse(a.label,b.label));
+  const is26=(g[0]&&g[0].s)>='2026-1';   // 26학년도: 출석20+과제/시험80, 25학년도: 출석50+과제50
+  const cols=[{t:'구분',k:'label'},{t:'인원',k:'n',n:1},{t:is26?'출석(20)':'출석(50)',k:'a',n:1},{t:is26?'과제(80)':'과제(50)',k:'h',n:1},...(g.some(r=>r.e!=null)?[{t:'시험(80)',k:'e',n:1}]:[]),{t:'총점',k:'t',n:1}];
+  const T=top[0], hi=[...byK].filter(x=>x.n>=10).sort((a,b)=>b.t-a.t)[0], lo=[...byK].filter(x=>x.n>=10).sort((a,b)=>a.t-b.t)[0];
+  const txt=`${univ?univ+' ':''}성적이 반영된 ${fmt(g.length)}건의 평균 총점은 ${T.t}점(출석 ${T.a}점${T.h!=null?`, 과제 ${T.h}점`:''}${T.e!=null?`, 시험 ${T.e}점`:''})이다.${univ&&top[1]?` 전체 참여대학 평균 ${top[1].t}점보다 ${Math.abs(T.t-top[1].t).toFixed(1)}점 ${T.t>=top[1].t?'높다':'낮다'}.`:''} 총점 90점 이상이 ${dist[0].r}%, 70점 미만이 ${dist[3].r}%를 차지했다.${hi&&lo&&hi!==lo?` 교과목별로는 「${hi.label}」(${hi.t}점)의 평균이 가장 높고 「${lo.label}」(${lo.t}점)이 가장 낮았다.`:''}`;
+  const html=`<p>${txt}</p>`+table(cols,top)+`<h3>총점 구간 분포</h3>`+bars(dist.map(d=>({label:`${d.label} (${d.r}%)`,a:d.a})),Math.max(...dist.map(d=>d.a),1))
+    +`<h3>교과목별 평균 점수</h3>`+table([{t:'과정',k:'cat'},...cols.map(c=>c.k==='label'?{...c,t:'교과목명'}:c)],byK)
+    +`<p class="meta">${is26?'총점 = 출석 20점(결석 1회당 -2점) + 과제 또는 시험 80점(환산). 과제·시험은 교과목에 따라 하나만 실시합니다.':'총점 = 출석 50점 + 과제 50점 (25학년도 배점).'}</p>`;
+  return {html, md:txt+'\n\n'+md2table(cols,top)+'\n\n'+md2table([{t:'구간',k:'label'},{t:'인원',k:'a'},{t:'비율(%)',k:'r'}],dist)+'\n\n'+md2table(cols.map(c=>c.k==='label'?{...c,t:'교과목명'}:c),byK), sum:{T,dist}};
+}
 function completionSections(rs, sem, info, univ){
   const st=stat(rs), rsAll=DB.records.filter(r=>r.s===sem), sa=stat(rsAll);
   const who=univ||'참여 대학 전체';
@@ -969,6 +989,7 @@ function completionSections(rs, sem, info, univ){
   const bc=[{t:'마이크로디그리',k:'m'},{t:'해당 교과목',k:'k',n:1},{t:'3개 이상 수강(명)',k:'n',n:1},{t:'2개 수강(명)',k:'c',n:1}];
   const fails=rs.filter(r=>r.c==='미수료');
   const fr=[['출석 미달',fails.filter(r=>r.a!=null&&r.a<(r.e!=null?16:40)).length],['과제 미제출(0점)',fails.filter(r=>r.h===0).length],['시험 미응시(0점)',fails.filter(r=>r.e===0).length]];
+  const GR=gradeSection(rs,rsAll,univ);
   const D=dg.sum, Sa=sat.sum, C=cp.sum;
   // 한 장 요약
   const sumTxt=[`${semLabel(sem)} ${univ?univ+' ':''}공유학점 프로그램은 ${univ?'':`${st.univ}개 대학, `}${st.course}개 교과목에서 총 ${fmt(st.n)}건(학생 ${fmt(st.people)}명)이 수강했다.`,
@@ -995,7 +1016,7 @@ function completionSections(rs, sem, info, univ){
   const lim=(arr)=>arr.map(([h,b],i)=>`${i+1}) **${h}** — ${b}`).join('\n');
   const concl=`AI 디지털 공유학점 프로그램은 ${univ?`${univ}에서`:'이번 학기에도'} 전문대학 교육 혁신 모델로서의 효과를 확인시켰다.`+(D&&D.dom?` 디지털 역량 4대 영역 중 ${D.dom.filter(x=>x.s&&x.d>0).length}개 영역에서 유의미한 향상이 나타났고`:'')+(Sa?`, 수업만족도는 ${f2(Sa.tot)}점(${(Sa.tot/5*100).toFixed(1)}%)으로 학습자들의 전반적인 만족과 참여 의지를 확인했다`:'')+(C?`. 이수율은 ${C.rate.toFixed(2)}%를 기록했다`:'')+`. 앞으로 영역별 심화 교육, 플랫폼 사용성 개선, 수준별 학습 경로 설계, 대학 간 이수율 편차 해소를 체계적으로 추진한다면 전문대학 디지털 교육의 새로운 표준을 만들어 갈 수 있을 것이다.`;
   const secs=[
-    {t:'한 장 요약',html:`<p>${sumTxt}</p>${kpis([[fmt(st.n),'수강 건수'],[fmt(st.people),'학생 수'],[C?C.rate.toFixed(1)+'%':'–','이수율'],[Sa?f2(Sa.tot):'–','수업만족도'],[D&&D.dom?D.dom.filter(x=>x.s&&x.d>0).length+'/4':'–','역량 향상 영역']])}`,md:sumTxt},
+    {t:'한 장 요약',html:`<p>${sumTxt}</p>${kpis([[fmt(st.n),'수강 건수'],[fmt(st.people),'학생 수'],[C?C.rate.toFixed(1)+'%':'–','이수율'],[Sa?f2(Sa.tot):'–','수업만족도'],[GR.sum?GR.sum.T.t:'–','평균 총점'],[D&&D.dom?D.dom.filter(x=>x.s&&x.d>0).length+'/4':'–','역량 향상 영역']])}`,md:sumTxt},
     {t:'서론',html:`<h3>1-1. AI 디지털 컨소시엄 공유학점 프로그램</h3><p>${STD.intro1(sa.course)}</p><p>${STD.intro1b}</p>${info.title||info.period||info.org?`<table><tr><th>사업명</th><td>${esc(info.title||'–')}</td></tr><tr><th>운영기간</th><td>${esc(info.period||'–')}</td></tr><tr><th>주관기관</th><td>${esc(info.org||'–')}</td></tr></table>`:''}
       <h3>1-2. 프로그램의 목적과 배경</h3>${info.goal?`<p>${esc(info.goal)}</p>`:''}<ul>${STD.purpose.map(([a,b])=>`<li><b>${a}</b>: ${b}</li>`).join('')}</ul>
       <h3>1-3. 운영 결과 분석의 필요성</h3><ol>${STD.need.map(([a,b])=>`<li><b>${a}</b> — ${b}</li>`).join('')}</ol>`,
@@ -1011,7 +1032,8 @@ function completionSections(rs, sem, info, univ){
     {t:'결과 ③ 이수율',html:cp.html,md:cp.md},
     {t:'결과 ④ 교과목별 운영 결과',html:table([{t:'과정',k:'cat'},{t:'교과목 수',k:'k',n:1},{t:'수강',k:'n',n:1},{t:'수료',k:'d',n:1},{t:'수료율',k:'r',n:1}],byCat)+table(kc,byK),md:md2table(kc,byK)},
     {t:'결과 ⑤ 마이크로디그리',html:table(bc,bdRows)+`<p class="meta">${semLabel(sem)}까지 누적, 수료+수강중 기준(미수료 제외). 3개 이상 수강자는 디지털배지 발급 대상, 2개 수강자는 잔여 과목 안내 대상이다.</p>`,md:md2table(bc,bdRows)},
-    {t:'결과 ⑥ 미수료 분석',html:fails.length?`<p>미수료 ${fmt(fails.length)}건의 주요 요인(중복 가능, 점수 기준 자동 추정): ${fr.map(([l,n])=>`${l} ${fmt(n)}건`).join(', ')}.</p>`:'<p>미수료 건이 없습니다.</p>',md:`미수료 ${fails.length}건 · `+fr.map(([l,n])=>`${l} ${n}건`).join(', ')},
+    {t:'결과 ⑥ 성적 분석',html:GR.html,md:GR.md},
+    {t:'결과 ⑦ 미수료 분석',html:fails.length?`<p>미수료 ${fmt(fails.length)}건의 주요 요인(중복 가능, 점수 기준 자동 추정): ${fr.map(([l,n])=>`${l} ${fmt(n)}건`).join(', ')}.</p>`:'<p>미수료 건이 없습니다.</p>',md:`미수료 ${fails.length}건 · `+fr.map(([l,n])=>`${l} ${n}건`).join(', ')},
     {t:'총평 및 제안',html:`<p>${sumTxt}</p><h3>4-1. 주요 성과</h3>${li(ach)}<h3>4-2. 개선 및 발전 방향</h3>${imp.length?li(imp):'<p class="empty">–</p>'}<h3>4-3. 향후 발전 방향 및 확산 전략</h3>${li(STD.future)}<h3>4-4. 결론</h3><p>${concl}</p>`,
      md:`### 4-1. 주요 성과\n${lim(ach)}\n\n### 4-2. 개선 및 발전 방향\n${lim(imp)}\n\n### 4-3. 향후 발전 방향\n${lim(STD.future)}\n\n### 4-4. 결론\n${concl}`},
   ];
