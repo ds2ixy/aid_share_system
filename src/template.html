@@ -798,6 +798,7 @@ function reportShell(r){ // r:{eyebrow,title,sub,lead,ck:[[v,l]],sections:[{t,ht
   return `<div class="rep"><nav class="toc"><b style="font-size:13px">목차</b>${r.sections.map((s,i)=>`<a href="#sec${i}" onclick="document.getElementById('sec${i}').scrollIntoView({behavior:'smooth'});return false"><small>${String(i+1).padStart(2,'0')}</small>${s.t}</a>`).join('')}</nav>
   <div class="paper"><div class="cover"><div class="eb">${r.eyebrow}</div><div class="rule"></div><h1>${r.title}</h1><div class="sub">${r.sub}</div><p>${r.lead}</p>
     <div class="ck">${r.ck.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div></div>
+  ${isPub()&&r.orig?`<div class="rbar"><a class="btn pri" href="${r.orig.path}" download="${esc(r.orig.name)}">↓ 원문 PDF 받기</a></div>`:''}
   ${isPub()?'':`<div class="rbar"><button class="btn" onclick="repMD()">↓ MD 다운로드</button><button class="btn" onclick="repHTML()">↓ HTML 다운로드</button><button class="btn" onclick="repPDF()">↓ PDF 다운로드 (A4)</button>${r.orig?`<button class="btn pri" onclick="dlOriginal()">↓ 원문 PDF 받기</button>`:''}</div>`}
   ${r.sections.map((s,i)=>`<section class="sec" id="sec${i}"><h2><small>${String(i+1).padStart(2,'0')}</small>${s.t}</h2>${s.html}</section>`).join('')}</div></div>`;
 }
