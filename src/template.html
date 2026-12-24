@@ -726,13 +726,16 @@ function publishPayload(){ const lm=LS.get('meta',{}); const out={}; uniq([...Ob
 const _unused_b64 = s => { const b=new TextEncoder().encode(s); let x=''; for(let i=0;i<b.length;i+=0x8000) x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(x); };
 /* claude.ai 화면은 보안상 GitHub에 직접 올릴 수 없어서: 반영 파일(meta.json)을 받아 GitHub 업로드 화면에 끌어다 놓는 방식 */
 const UPLOAD_URL='https://github.com/ds2ixy/aid_share_system/upload/main';
-function markDirty(){ if(RAW.public) return; LS.set('metaSavedAt',new Date().toISOString()); const el=document.getElementById('pubState'); if(el) el.innerHTML=pubStateHtml(); }
+/* 내부용 입력값을 claude.ai 저장소(db: publish/meta)에도 보관 → 반영 요청이 중간에 사라져도 Claude가 읽어서 게시 가능 */
+let _dbP=null; const getDb=()=>_dbP||(_dbP=(window.claude&&window.claude.use)?window.claude.use('db').catch(()=>null):Promise.resolve(null));
+async function saveToStore(){ if(RAW.public) return false; try{ const db=await getDb(); if(!db) return false; await db.doc('publish/meta').set({meta:changedMeta(), savedAt:new Date().toISOString()}); return true; }catch(e){ return false; } }
+function markDirty(){ if(RAW.public) return; saveToStore(); LS.set('metaSavedAt',new Date().toISOString()); const el=document.getElementById('pubState'); if(el) el.innerHTML=pubStateHtml(); }
 function schedulePublish(){ markDirty(); }
 function pubStateHtml(){
   const saved=LS.get('metaSavedAt',''), sent=LS.get('metaSentAt',''), remote=(window._remoteUpdated||'');
   if(!saved) return '<span class="meta">내부용에서 고친 내용이 없습니다</span>';
-  if(sent && sent>=saved) return `<span class="pill p-ok">반영 파일 받음</span> <span class="meta">${new Date(sent).toLocaleString('ko-KR')} · GitHub에 올렸다면 게시용에 반영됨${remote?` (게시용 파일 시각 ${new Date(remote).toLocaleString('ko-KR')})`:''}</span>`;
-  return `<span class="pill p-no">게시용 미반영</span> <span class="meta">${new Date(saved).toLocaleString('ko-KR')}에 고친 내용이 아직 게시용에 없습니다 → 아래 ①②를 해 주세요</span>`;
+  if(sent && sent>=saved) return `<span class="pill p-ok">게시 요청함</span> <span class="meta">${new Date(sent).toLocaleString('ko-KR')}에 요청 · 보통 2~3분 뒤 게시 주소에 반영됩니다</span>`;
+  return `<span class="pill p-no">게시용 미반영</span> <span class="meta">${new Date(saved).toLocaleString('ko-KR')}에 고친 내용이 아직 게시용에 없습니다 → 「🚀 게시용에 반영」을 눌러 주세요</span>`;
 }
 async function pubDownload(){ await download('meta.json',JSON.stringify(publishPayload(),null,1),'application/json'); LS.set('metaSentAt',new Date().toISOString()); const el=document.getElementById('pubState'); if(el) el.innerHTML=pubStateHtml(); }
 /* 「게시용에 반영」: Claude Code 연결로 예약 작업을 깨워 GitHub meta.json에 올림 */
@@ -746,8 +749,9 @@ async function publishAuto(){
   let mcp=null; try{ mcp=window.claude&&window.claude.use ? await window.claude.use('mcp') : null; }catch(e){}
   if(!mcp){ say('p-no','이 화면에서는 연결 기능을 쓸 수 없습니다 (claude.ai를 PC 브라우저에서 열어 주세요) → 아래 「수동 반영」'); return; }
   if(btn) btn.disabled=true; say('p-ing','Claude에게 반영을 요청하는 중…');
+  const stored=await saveToStore();
   try{
-    await mcp.callTool('Claude Code Remote','fire_trigger',{trigger_id:PUB_TRIGGER, text});
+    await mcp.callTool('Claude Code Remote','fire_trigger',{trigger_id:PUB_TRIGGER, text: stored ? JSON.stringify({store:'publish/meta', savedAt:new Date().toISOString()})+'\n'+text : text});
     LS.set('metaSentAt',new Date().toISOString());
     say('p-ok',`${new Date().toLocaleTimeString('ko-KR')} 요청 보냄 · 보통 2~3분 뒤 게시 주소에 반영됩니다`); toast('게시용 반영을 요청했습니다');
   }catch(e){
