@@ -972,7 +972,7 @@ function completionSections(rs, sem, info, univ){
   const D=dg.sum, Sa=sat.sum, C=cp.sum;
   // 한 장 요약
   const sumTxt=[`${semLabel(sem)} ${univ?univ+' ':''}공유학점 프로그램은 ${univ?'':`${st.univ}개 대학, `}${st.course}개 교과목에서 총 ${fmt(st.n)}건(학생 ${fmt(st.people)}명)이 수강했다.`,
-    C?`이수율은 ${C.rate.toFixed(2)}%${univ?`(전체 ${C.rateA.toFixed(2)}%)`:''}이다.`:'', D&&D.dom?`디지털 역량은 ${D.dom.filter(x=>x.s&&x.d>0).length}/${D.dom.length}개 영역에서 유의미하게 향상되었고, ${D.dom[0].n}(${sgn(D.dom[0].d)})의 향상폭이 가장 컸다.`:'',
+    C?`이수율은 ${C.rate.toFixed(2)}%${univ?`(전체 ${C.rateA.toFixed(2)}%)`:''}이다.`:'', D&&D.dom?(D.dom.filter(x=>x.s&&x.d>0).length?`디지털 역량은 ${D.dom.filter(x=>x.s&&x.d>0).length}/${D.dom.length}개 영역에서 유의미하게 향상되었고, ${D.dom[0].n}(${sgn(D.dom[0].d)})의 향상폭이 가장 컸다.`:`디지털 역량은 ${D.N&&D.N<30?`응답자가 ${D.N}명으로 적어 `:''}통계적으로 유의미한 향상은 확인되지 않았으나, ${D.dom[0].n}(${sgn(D.dom[0].d)})의 향상폭이 가장 컸다.`):'',
     Sa?`수업만족도는 5점 만점에 ${f2(Sa.tot)}점(${(Sa.tot/5*100).toFixed(1)}%)이다.`:''].filter(Boolean).join(' ');
   // 총평
   const ach=[];
